@@ -5,6 +5,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.logging.Logger;
 
+import com.fasterxml.jackson.annotation.JsonGetter;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+import com.fasterxml.jackson.annotation.JsonSetter;
+
 import fr.tp.inf112.projects.canvas.controller.Observable;
 import fr.tp.inf112.projects.canvas.controller.Observer;
 import fr.tp.inf112.projects.canvas.model.Canvas;
@@ -22,14 +27,24 @@ public class Factory extends Component implements Canvas, Observable {
 
 	private static final transient Logger LOGGER = Logger.getLogger(Factory.class.getName());
 
+	@JsonManagedReference
     private final List<Component> components;
 
+	// Specific to the viewer that displays the model, never to be transferred
+	@JsonIgnore
 	private transient List<Observer> observers;
 
 	// Written by the GUI thread, read by every component thread
 	private transient volatile boolean simulationStarted;
 	
 	private int pathResolution;
+
+	/**
+	 * Required by Jackson, which instantiates the factory before populating it.
+	 */
+	public Factory() {
+		this(0, 0, null, 0);
+	}
 
 	public Factory(final int width,
 				   final int height,
@@ -43,7 +58,8 @@ public class Factory extends Component implements Canvas, Observable {
 		simulationStarted = false;
 	}
 	
-	protected List<Observer> getObservers() {
+	@JsonIgnore
+	public List<Observer> getObservers() {
 		if (observers == null) {
 			observers = new ArrayList<>();
 		}
@@ -61,7 +77,7 @@ public class Factory extends Component implements Canvas, Observable {
 		return getObservers().remove(observer);
 	}
 	
-	protected void notifyObservers() {
+	public void notifyObservers() {
 		for (final Observer observer : getObservers()) {
 			observer.modelChanged();
 		}
@@ -87,10 +103,11 @@ public class Factory extends Component implements Canvas, Observable {
 		return false;
 	}
 
-	protected List<Component> getComponents() {
+	public List<Component> getComponents() {
 		return components;
 	}
 
+	@JsonIgnore
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	@Override
 	public Collection<Figure> getFigures() {
@@ -110,8 +127,20 @@ public class Factory extends Component implements Canvas, Observable {
 		return super.toString() + " components=" + components + "]";
 	}
 	
+	@JsonIgnore
+	@Override
 	public boolean isSimulationStarted() {
 		return simulationStarted;
+	}
+
+	@JsonGetter("simulationStarted")
+	public boolean getMySimulationStarted() {
+		return simulationStarted;
+	}
+
+	@JsonSetter("simulationStarted")
+	public void setMySimulationStarted(final boolean simulationStarted) {
+		this.simulationStarted = simulationStarted;
 	}
 
 	public void startSimulation() {
@@ -168,6 +197,7 @@ public class Factory extends Component implements Canvas, Observable {
 		return motion.moveToTarget();
 	}
 	
+	@JsonIgnore
 	@Override
 	public Style getStyle() {
 		return DEFAULT;

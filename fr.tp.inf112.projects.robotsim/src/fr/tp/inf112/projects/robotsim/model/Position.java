@@ -10,6 +10,13 @@ public class Position implements Serializable {
 
 	private int yCoordinate;
 
+	/**
+	 * Required by Jackson, which instantiates the position before populating it.
+	 */
+	public Position() {
+		this(0, 0);
+	}
+
 	public Position(final int xCoordinate, 
 					final int yCoordinate) {
 		super();

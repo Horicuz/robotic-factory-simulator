@@ -40,11 +40,71 @@ public class SimulatorApplication {
 	 */
 	private static final boolean USE_REMOTE_PERSISTENCE = true;
 
+	/**
+	 * Whether the simulation runs on the simulation microservice or in this
+	 * process. Set it to false to run the simulator the way it was before the
+	 * simulation was distributed, which is the quickest way to tell a problem
+	 * of the model apart from a problem of the distribution.
+	 */
+	private static final boolean USE_REMOTE_SIMULATION = true;
+
+	/**
+	 * The name under which the factory model built at startup is known to the
+	 * persistence server. The simulation service is given this identifier to
+	 * find the model, so the model must have been saved under it beforehand.
+	 */
+	private static final String STARTUP_CANVAS_ID = "factory.factory";
+
 	public static void main(String[] args) {
 		LOGGER.info("Starting the robot simulator...");
 
 		LOGGER.config("With parameters " + Arrays.toString(args) + ".");
-		
+
+		final Factory factory = createFactoryModel();
+
+		if (USE_REMOTE_SIMULATION) {
+			// The simulation service looks the model up by its identifier, so the
+			// model built here needs one. Note that the viewer only asks for a
+			// name when saving a model that has none, so with an identifier set
+			// Save writes straight through without opening a dialog box.
+			factory.setId(STARTUP_CANVAS_ID);
+		}
+
+		SwingUtilities.invokeLater(new Runnable() {
+
+			@Override
+	        public void run() {
+				final CanvasPersistenceManager persistenceManager = USE_REMOTE_PERSISTENCE
+																	? newRemotePersistenceManager()
+																	: newLocalPersistenceManager();
+				final Component factoryViewer = new CanvasViewer(newController(factory, persistenceManager));
+
+				// Both choosers need the viewer as the parent of their dialog boxes
+				((FileCanvasChooser) persistenceManager.getCanvasChooser()).setViewer(factoryViewer);
+			}
+		});
+	}
+
+	/**
+	 * The controller the viewer drives, which decides where the simulation runs.
+	 */
+	private static SimulatorController newController(final Factory factory,
+													 final CanvasPersistenceManager persistenceManager) {
+		if (USE_REMOTE_SIMULATION) {
+			LOGGER.config("Running the simulation on the simulation service.");
+
+			return new RemoteSimulatorController(factory, persistenceManager);
+		}
+
+		LOGGER.config("Running the simulation in this process.");
+
+		return new SimulatorController(factory, persistenceManager);
+	}
+
+	/**
+	 * Builds the factory model that the simulator starts with.
+	 */
+	public static Factory createFactoryModel() {
 		final Factory factory = new Factory(200, 200, "Simple Test Puck Factory", 5);
 		final Room room1 = new Room(factory, new RectangularShape(20, 20, 75, 75), "Production Room 1");
 		new Door(room1, Room.WALL.BOTTOM, 10, 20, true, "Entrance");
@@ -89,21 +149,8 @@ public class SimulatorApplication {
 		
 		robot1.addTargetComponent(machine2);
 		robot2.addTargetComponent(machine2);
-		
-		
-		SwingUtilities.invokeLater(new Runnable() {
-			  
-			@Override
-	        public void run() {
-				final CanvasPersistenceManager persistenceManager = USE_REMOTE_PERSISTENCE
-																	? newRemotePersistenceManager()
-																	: newLocalPersistenceManager();
-				final Component factoryViewer = new CanvasViewer(new SimulatorController(factory, persistenceManager));
 
-				// Both choosers need the viewer as the parent of their dialog boxes
-				((FileCanvasChooser) persistenceManager.getCanvasChooser()).setViewer(factoryViewer);
-			}
-		});
+		return factory;
 	}
 
 	/**

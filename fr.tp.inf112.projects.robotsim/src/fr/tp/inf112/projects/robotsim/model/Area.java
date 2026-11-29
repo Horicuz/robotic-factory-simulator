@@ -12,6 +12,15 @@ public class Area extends Component {
 	
 	private Machine machine;
 	
+	/**
+	 * Required by Jackson, which instantiates the area before populating it.
+	 */
+	public Area() {
+		super();
+
+		machine = null;
+	}
+
 	public Area(final Room room,
 				final RectangularShape shape,
 				final String name) {

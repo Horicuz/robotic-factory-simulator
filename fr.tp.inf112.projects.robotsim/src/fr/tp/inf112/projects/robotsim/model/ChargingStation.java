@@ -9,6 +9,15 @@ public class ChargingStation extends Component {
 	
 	private boolean charging;
 
+	/**
+	 * Required by Jackson, which instantiates the station before populating it.
+	 */
+	public ChargingStation() {
+		super();
+
+		charging = false;
+	}
+
 	public ChargingStation(final Room room,
 						   final RectangularShape shape,
 						   final String name) {

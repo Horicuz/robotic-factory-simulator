@@ -23,6 +23,13 @@ public class CustomDijkstraFactoryPathFinder extends AbstractFactoryPathFinder<G
 	 */
 	private static final long serialVersionUID = 6996131946200605552L;
 
+	/**
+	 * Required by Jackson, which instantiates the path finder before populating it.
+	 */
+	public CustomDijkstraFactoryPathFinder() {
+		this(null, 0);
+	}
+
 	public CustomDijkstraFactoryPathFinder(final Factory factoryModel,
 									 	   final int resolution) {
 		super(factoryModel, resolution);

@@ -10,9 +10,28 @@ public class Battery implements Serializable {
 	
 	private float level;
 
+	/**
+	 * Required by Jackson, which instantiates the battery before populating it.
+	 */
+	public Battery() {
+		this(0.0f);
+	}
+
 	public Battery(final float capacity) {
 		this.capacity = capacity;
 		level = capacity;
+	}
+
+	public float getCapacity() {
+		return capacity;
+	}
+
+	public float getLevel() {
+		return level;
+	}
+
+	public void setLevel(final float level) {
+		this.level = level;
 	}
 	
 	public float consume(float energy) {

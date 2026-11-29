@@ -75,6 +75,16 @@ public class Door extends Component {
 	
 	private static final Style OPEN_STYLE = new ComponentStyle(RGBColor.WHITE, null, 0, null);
 	
+	/**
+	 * Required by Jackson, which instantiates the door before populating it.
+	 */
+	public Door() {
+		super();
+
+		this.room = null;
+		this.open = false;
+	}
+
 	public Door(final Room room,
 				final Room.WALL wall,
 				final int offset,
@@ -95,8 +105,12 @@ public class Door extends Component {
 		return isOpen() ? OPEN_STYLE : ComponentStyle.DEFAULT_BLACK;
 	}
 
-	private boolean isOpen() {
+	public boolean isOpen() {
 		return open;
+	}
+
+	public void setOpen(final boolean open) {
+		this.open = open;
 	}
 
 	public boolean open() {

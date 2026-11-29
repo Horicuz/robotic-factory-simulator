@@ -14,30 +14,66 @@ public class Room extends Component {
 	
 	private static final int WALL_THICKNESS = 5;
 	
-	private final PositionedShape leftWall;
-	
-	private final PositionedShape rightWall;
-	
-	private final PositionedShape topWall;
-	
-	private final PositionedShape bottomWall;
+	// The walls are placed along the border of the room, so they are recomputed
+	// from its shape rather than transferred with the model
+	private PositionedShape leftWall;
+
+	private PositionedShape rightWall;
+
+	private PositionedShape topWall;
+
+	private PositionedShape bottomWall;
 	
 	private final List<Area> areas;
 
 	private final List<Door> doors;
 
+	/**
+	 * Required by Jackson, which instantiates the room before populating it.
+	 */
+	public Room() {
+		this(null, null, null);
+	}
+
 	public Room(final Factory factory,
 				final RectangularShape shape,
 				final String name) {
 		super(factory, shape, name);
-		
-		leftWall = new RectangularShape(getxCoordinate(), getyCoordinate(), WALL_THICKNESS, getHeight() + WALL_THICKNESS);
-		rightWall = new RectangularShape(getxCoordinate() + getWidth(), getyCoordinate(), WALL_THICKNESS, getHeight() + WALL_THICKNESS);
-		topWall = new RectangularShape(getxCoordinate(), getyCoordinate(), getWidth(), WALL_THICKNESS);
-		bottomWall = new RectangularShape(getxCoordinate(), getyCoordinate() + getHeight(), getWidth(), WALL_THICKNESS);
-		
+
 		areas = new ArrayList<>();
 		doors = new ArrayList<>();
+	}
+
+	private PositionedShape getLeftWall() {
+		if (leftWall == null) {
+			leftWall = new RectangularShape(getxCoordinate(), getyCoordinate(), WALL_THICKNESS, getHeight() + WALL_THICKNESS);
+		}
+
+		return leftWall;
+	}
+
+	private PositionedShape getRightWall() {
+		if (rightWall == null) {
+			rightWall = new RectangularShape(getxCoordinate() + getWidth(), getyCoordinate(), WALL_THICKNESS, getHeight() + WALL_THICKNESS);
+		}
+
+		return rightWall;
+	}
+
+	private PositionedShape getTopWall() {
+		if (topWall == null) {
+			topWall = new RectangularShape(getxCoordinate(), getyCoordinate(), getWidth(), WALL_THICKNESS);
+		}
+
+		return topWall;
+	}
+
+	private PositionedShape getBottomWall() {
+		if (bottomWall == null) {
+			bottomWall = new RectangularShape(getxCoordinate(), getyCoordinate() + getHeight(), getWidth(), WALL_THICKNESS);
+		}
+
+		return bottomWall;
 	}
 	
 	protected boolean addArea(final Area area) {
@@ -58,8 +94,8 @@ public class Room extends Component {
 
 	@Override
 	public boolean overlays(final PositionedShape shape) {
-		return leftWall.overlays(shape) || rightWall.overlays(shape) || 
-			   topWall.overlays(shape) || bottomWall.overlays(shape);
+		return getLeftWall().overlays(shape) || getRightWall().overlays(shape) ||
+			   getTopWall().overlays(shape) || getBottomWall().overlays(shape);
 	}
 
 	@Override
@@ -70,8 +106,8 @@ public class Room extends Component {
 			return overlayedDoor.canBeOverlayed(shape);
 		}
 		
-		if (leftWall.overlays(shape) || rightWall.overlays(shape) || 
-			topWall.overlays(shape) || bottomWall.overlays(shape)) {
+		if (getLeftWall().overlays(shape) || getRightWall().overlays(shape) ||
+			getTopWall().overlays(shape) || getBottomWall().overlays(shape)) {
 			return false;
 		}
 		

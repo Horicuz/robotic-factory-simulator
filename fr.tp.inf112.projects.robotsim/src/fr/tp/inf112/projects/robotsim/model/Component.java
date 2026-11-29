@@ -2,22 +2,36 @@ package fr.tp.inf112.projects.robotsim.model;
 
 import java.io.Serializable;
 
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIdentityInfo;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.ObjectIdGenerators;
+
 import fr.tp.inf112.projects.canvas.model.Figure;
 import fr.tp.inf112.projects.canvas.model.Style;
 import fr.tp.inf112.projects.robotsim.model.shapes.PositionedShape;
 import fr.tp.inf112.projects.canvas.model.Shape;
 
+@JsonIdentityInfo(generator = ObjectIdGenerators.IntSequenceGenerator.class, property = "@id")
 public abstract class Component implements Figure, Serializable, Runnable {
 	
 	private static final long serialVersionUID = -5960950869184030220L;
 
 	private String id;
 
+	@JsonBackReference
 	private final Factory factory;
 	
 	private final PositionedShape positionedShape;
 	
 	private final String name;
+
+	/**
+	 * Required by Jackson, which instantiates the component before populating it.
+	 */
+	protected Component() {
+		this(null, null, null);
+	}
 
 	protected Component(final Factory factory,
 						final PositionedShape shape,
@@ -43,17 +57,23 @@ public abstract class Component implements Figure, Serializable, Runnable {
 		return positionedShape;
 	}
 	
+	@JsonIgnore
 	public Position getPosition() {
-		return getPositionedShape().getPosition();
+		final PositionedShape shape = getPositionedShape();
+
+		return shape == null ? null : shape.getPosition();
 	}
 
 	protected Factory getFactory() {
 		return factory;
 	}
 
+	@JsonIgnore
 	@Override
 	public int getxCoordinate() {
-		return getPositionedShape().getxCoordinate();
+		final PositionedShape shape = getPositionedShape();
+
+		return shape == null ? -1 : shape.getxCoordinate();
 	}
 
 	protected boolean setxCoordinate(int xCoordinate) {
@@ -66,9 +86,12 @@ public abstract class Component implements Figure, Serializable, Runnable {
 		return false;
 	}
 
+	@JsonIgnore
 	@Override
 	public int getyCoordinate() {
-		return getPositionedShape().getyCoordinate();
+		final PositionedShape shape = getPositionedShape();
+
+		return shape == null ? -1 : shape.getyCoordinate();
 	}
 
 	protected boolean setyCoordinate(final int yCoordinate) {
@@ -82,7 +105,11 @@ public abstract class Component implements Figure, Serializable, Runnable {
 	}
 
 	protected void notifyObservers() {
-		getFactory().notifyObservers();
+		final Factory factoryModel = getFactory();
+
+		if (factoryModel != null) {
+			factoryModel.notifyObservers();
+		}
 	}
 
 	public String getName() {
@@ -95,12 +122,18 @@ public abstract class Component implements Figure, Serializable, Runnable {
 				+ ", shape=" + getPositionedShape();
 	}
 
+	@JsonIgnore
 	public int getWidth() {
-		return getPositionedShape().getWidth();
+		final PositionedShape shape = getPositionedShape();
+
+		return shape == null ? 0 : shape.getWidth();
 	}
 
+	@JsonIgnore
 	public int getHeight() {
-		return getPositionedShape().getHeight();
+		final PositionedShape shape = getPositionedShape();
+
+		return shape == null ? 0 : shape.getHeight();
 	}
 	
 	public boolean behave() {
@@ -123,6 +156,7 @@ public abstract class Component implements Figure, Serializable, Runnable {
 		}
 	}
 	
+	@JsonIgnore
 	public boolean isMobile() {
 		return false;
 	}
@@ -139,17 +173,22 @@ public abstract class Component implements Figure, Serializable, Runnable {
 		return false;
 	}
 	
+	@JsonIgnore
 	@Override
 	public Style getStyle() {
 		return ComponentStyle.DEFAULT;
 	}
 	
+	@JsonIgnore
 	@Override
 	public Shape getShape() {
 		return getPositionedShape();
 	}
 	
+	@JsonIgnore
 	public boolean isSimulationStarted() {
-		return getFactory().isSimulationStarted();
+		final Factory factoryModel = getFactory();
+
+		return factoryModel != null && factoryModel.isSimulationStarted();
 	}
 }

@@ -6,6 +6,13 @@ public class Conveyor extends Component {
 	
 	private static final long serialVersionUID = 3686048824190456547L;
 
+	/**
+	 * Required by Jackson, which instantiates the conveyor before populating it.
+	 */
+	public Conveyor() {
+		super();
+	}
+
 	public Conveyor(final Factory factory,
 					final PositionedShape shape,
 					final String name) {
