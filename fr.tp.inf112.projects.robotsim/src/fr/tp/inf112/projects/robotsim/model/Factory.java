@@ -3,6 +3,7 @@ package fr.tp.inf112.projects.robotsim.model;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.logging.Logger;
 
 import fr.tp.inf112.projects.canvas.controller.Observable;
 import fr.tp.inf112.projects.canvas.controller.Observer;
@@ -18,6 +19,8 @@ public class Factory extends Component implements Canvas, Observable {
 	private static final long serialVersionUID = 5156526483612458192L;
 	
 	private static final ComponentStyle DEFAULT = new ComponentStyle(5.0f);
+
+	private static final transient Logger LOGGER = Logger.getLogger(Factory.class.getName());
 
     private final List<Component> components;
 
@@ -113,6 +116,8 @@ public class Factory extends Component implements Canvas, Observable {
 
 	public void startSimulation() {
 		if (!isSimulationStarted()) {
+			LOGGER.info("Starting the simulation of factory '" + getName() + "'.");
+
 			this.simulationStarted = true;
 			notifyObservers();
 
@@ -123,8 +128,10 @@ public class Factory extends Component implements Canvas, Observable {
 
 	public void stopSimulation() {
 		if (isSimulationStarted()) {
+			LOGGER.info("Stopping the simulation of factory '" + getName() + "'.");
+
 			this.simulationStarted = false;
-			
+
 			notifyObservers();
 		}
 	}
@@ -134,6 +141,8 @@ public class Factory extends Component implements Canvas, Observable {
 		boolean behaved = true;
 		
 		for (final Component component : getComponents()) {
+			LOGGER.fine("Starting a thread for component '" + component.getName() + "'.");
+
 			new Thread(component, component.getName()).start();
 		}
 

@@ -3,6 +3,7 @@ package fr.tp.inf112.projects.robotsim.model;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.logging.Logger;
 
 import fr.tp.inf112.projects.canvas.model.Style;
 import fr.tp.inf112.projects.canvas.model.impl.RGBColor;
@@ -19,6 +20,8 @@ public class Robot extends Component {
 	private static final Style STYLE = new ComponentStyle(RGBColor.GREEN, RGBColor.BLACK, 3.0f, null);
 
 	private static final Style BLOCKED_STYLE = new ComponentStyle(RGBColor.RED, RGBColor.BLACK, 3.0f, new float[]{4.0f});
+
+	private static final transient Logger LOGGER = Logger.getLogger(Robot.class.getName());
 
 	private final Battery battery;
 	
@@ -106,6 +109,13 @@ public class Robot extends Component {
 			
 			computePathToCurrentTargetComponent();
 		}
+		else if (currentPathPositionsIter == null) {
+			// The path iterator is transient, so it is lost when the model is
+			// serialized. A model read back from the persistence layer therefore
+			// needs its path computed again before the robot can move, while the
+			// target component it was heading to is kept.
+			computePathToCurrentTargetComponent();
+		}
 
 		return moveToNextPathPosition() != 0;
 	}
@@ -133,12 +143,16 @@ public class Robot extends Component {
 			}
 
 			if (isLivelyLocked()) {
+				LOGGER.fine(getName() + " is lively locked at " + getPosition() + ".");
+
 				final Position freeNeighbouringPosition = findFreeNeighbouringPosition();
 
 				if (freeNeighbouringPosition != null) {
 					displacement = getFactory().moveComponent(new Motion(getPosition(), freeNeighbouringPosition), this);
 
 					if (displacement != 0) {
+						LOGGER.fine(getName() + " stepped aside to " + freeNeighbouringPosition + " to remove the live lock.");
+
 						blockedTargetPosition = null;
 						computePathToCurrentTargetComponent();
 						notifyObservers();

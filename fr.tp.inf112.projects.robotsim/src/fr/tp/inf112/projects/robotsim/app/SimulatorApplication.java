@@ -2,9 +2,11 @@ package fr.tp.inf112.projects.robotsim.app;
 
 import java.awt.Component;
 import java.util.Arrays;
+import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
 
+import fr.tp.inf112.projects.canvas.model.CanvasPersistenceManager;
 import fr.tp.inf112.projects.canvas.model.impl.BasicPoint;
 import fr.tp.inf112.projects.canvas.view.CanvasViewer;
 import fr.tp.inf112.projects.canvas.view.FileCanvasChooser;
@@ -24,13 +26,24 @@ import fr.tp.inf112.projects.robotsim.model.path.JGraphTDijkstraFactoryPathFinde
 import fr.tp.inf112.projects.robotsim.model.shapes.BasicPolygonShape;
 import fr.tp.inf112.projects.robotsim.model.shapes.CircularShape;
 import fr.tp.inf112.projects.robotsim.model.shapes.RectangularShape;
+import fr.tp.inf112.projects.robotsim.net.RemoteFactoryPersistenceManager;
+import fr.tp.inf112.projects.robotsim.net.RemoteFileCanvasChooser;
 
 public class SimulatorApplication {
 
+	private static final Logger LOGGER = Logger.getLogger(SimulatorApplication.class.getName());
+
+	/**
+	 * Whether the factory models are stored on the persistence server or on the
+	 * local file system. Set it to false to run the simulator on its own, without
+	 * the server, which is handy to check that the simulator itself still works.
+	 */
+	private static final boolean USE_REMOTE_PERSISTENCE = true;
+
 	public static void main(String[] args) {
-		System.out.println("Starting the robot simulator...");
-		
-		System.out.println("With parameters " + Arrays.toString(args) + ".");
+		LOGGER.info("Starting the robot simulator...");
+
+		LOGGER.config("With parameters " + Arrays.toString(args) + ".");
 		
 		final Factory factory = new Factory(200, 200, "Simple Test Puck Factory", 5);
 		final Room room1 = new Room(factory, new RectangularShape(20, 20, 75, 75), "Production Room 1");
@@ -82,11 +95,39 @@ public class SimulatorApplication {
 			  
 			@Override
 	        public void run() {
-				final FileCanvasChooser canvasChooser = new FileCanvasChooser("factory", "Puck Factory");
-				final Component factoryViewer = new CanvasViewer(new SimulatorController(factory, new FactoryPersistenceManager(canvasChooser)));
-				canvasChooser.setViewer(factoryViewer);
-				//new CanvasViewer(factory);
+				final CanvasPersistenceManager persistenceManager = USE_REMOTE_PERSISTENCE
+																	? newRemotePersistenceManager()
+																	: newLocalPersistenceManager();
+				final Component factoryViewer = new CanvasViewer(new SimulatorController(factory, persistenceManager));
+
+				// Both choosers need the viewer as the parent of their dialog boxes
+				((FileCanvasChooser) persistenceManager.getCanvasChooser()).setViewer(factoryViewer);
 			}
 		});
+	}
+
+	/**
+	 * Stores the factory models in files of the local file system.
+	 */
+	private static CanvasPersistenceManager newLocalPersistenceManager() {
+		LOGGER.config("Using the local persistence layer.");
+
+		return new FactoryPersistenceManager(new FileCanvasChooser("factory", "Puck Factory"));
+	}
+
+	/**
+	 * Stores the factory models on the persistence server, which must be running.
+	 */
+	private static CanvasPersistenceManager newRemotePersistenceManager() {
+		LOGGER.config("Using the remote persistence layer.");
+
+		final RemoteFileCanvasChooser canvasChooser = new RemoteFileCanvasChooser("factory", "Puck Factory");
+		final RemoteFactoryPersistenceManager persistenceManager = new RemoteFactoryPersistenceManager(canvasChooser);
+
+		// The chooser asks the server which models it holds, so it needs the
+		// manager, which in turn needs the chooser: hence the setter
+		canvasChooser.setPersistenceManager(persistenceManager);
+
+		return persistenceManager;
 	}
 }

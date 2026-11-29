@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
+import java.util.logging.Logger;
 
 import fr.tp.inf112.projects.robotsim.model.Factory;
 import fr.tp.inf112.projects.robotsim.model.Position;
@@ -16,6 +17,8 @@ public abstract class AbstractFactoryPathFinder<Graph, Vertex> implements Factor
 	 * 
 	 */
 	private static final long serialVersionUID = 3864762720560889146L;
+
+	private static final transient Logger LOGGER = Logger.getLogger(AbstractFactoryPathFinder.class.getName());
 
 	private final Factory factoryModel;
 	
@@ -67,7 +70,9 @@ public abstract class AbstractFactoryPathFinder<Graph, Vertex> implements Factor
 				}
 			}
 			
-			// System.out.println(graph.toString());
+			// The whole graph is only of interest when debugging the path finding,
+			// hence the finest level: it would otherwise flood the traces
+			LOGGER.finest(() -> graph.toString());
 		}
 	}
 	
