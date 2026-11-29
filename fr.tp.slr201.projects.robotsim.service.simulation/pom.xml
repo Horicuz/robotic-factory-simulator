@@ -13,7 +13,9 @@
 	</parent>
 
 	<groupId>fr.tp.slr201.projects</groupId>
-	<artifactId>robotsim.service.simulation</artifactId>
+	<!-- M2E names the Eclipse project after the artifact, and the exercise asks
+	     for a project named fr.tp.slr201.projects.robotsim.service.simulation -->
+	<artifactId>fr.tp.slr201.projects.robotsim.service.simulation</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name>fr.tp.slr201.projects.robotsim.service.simulation</name>
 	<description>Runs the simulation of a robotic factory model on a server.</description>

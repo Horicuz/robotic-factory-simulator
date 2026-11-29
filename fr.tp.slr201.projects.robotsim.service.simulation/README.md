@@ -24,8 +24,11 @@ All of them are GET so that they can be tried straight from a web browser.
 1. Start the persistence server of the simulator project (`config/PersistenceServer.launch`).
 2. Save a factory model on it from the simulator, for instance under the name
    `factory`, which the simulator then asks this service to simulate.
-3. Start `SimulationServiceApplication`, either from `config/SimulationServiceApplication.launch`
-   or with `mvn spring-boot:run`.
+3. Start `SimulationServiceApplication` from `config/SimulationServiceApplication.launch`.
+
+   Run it from Eclipse rather than from the command line: the factory model
+   classes come from the simulator project through the project reference
+   described below, which Maven on its own knows nothing about.
 4. Start the simulator.
 
 The host and the port of the persistence server, and the port this service
