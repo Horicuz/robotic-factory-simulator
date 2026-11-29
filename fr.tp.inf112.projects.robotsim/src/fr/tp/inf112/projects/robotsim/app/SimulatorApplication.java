@@ -48,12 +48,6 @@ public class SimulatorApplication {
 	 */
 	private static final boolean USE_REMOTE_SIMULATION = true;
 
-	/**
-	 * The name under which the factory model built at startup is known to the
-	 * persistence server. The simulation service is given this identifier to
-	 * find the model, so the model must have been saved under it beforehand.
-	 */
-	private static final String STARTUP_CANVAS_ID = "factory.factory";
 
 	public static void main(String[] args) {
 		LOGGER.info("Starting the robot simulator...");
@@ -61,14 +55,6 @@ public class SimulatorApplication {
 		LOGGER.config("With parameters " + Arrays.toString(args) + ".");
 
 		final Factory factory = createFactoryModel();
-
-		if (USE_REMOTE_SIMULATION) {
-			// The simulation service looks the model up by its identifier, so the
-			// model built here needs one. Note that the viewer only asks for a
-			// name when saving a model that has none, so with an identifier set
-			// Save writes straight through without opening a dialog box.
-			factory.setId(STARTUP_CANVAS_ID);
-		}
 
 		SwingUtilities.invokeLater(new Runnable() {
 

@@ -35,6 +35,12 @@ public class RemoteSimulatorController extends SimulatorController {
 
 	public static final int DEFAULT_PORT = 8080;
 
+	/**
+	 * The name the factory model built at startup is stored under, when the
+	 * simulation is started before the model has ever been saved.
+	 */
+	public static final String DEFAULT_CANVAS_ID = "factory.factory";
+
 	/** How often a fresh model is asked for, in milliseconds. */
 	private static final long REFRESH_PERIOD = 100;
 
@@ -82,11 +88,9 @@ public class RemoteSimulatorController extends SimulatorController {
 	 */
 	@Override
 	public void startAnimation() {
-		final String canvasId = getFactoryModel().getId();
+		final String canvasId = canvasIdForSimulation();
 
 		if (canvasId == null) {
-			LOGGER.warning("The factory model has no identifier, so the simulation service cannot find it.");
-
 			return;
 		}
 
@@ -109,6 +113,44 @@ public class RemoteSimulatorController extends SimulatorController {
 		final Thread updaterThread = new Thread(this::updateViewer, "Remote factory model updater");
 		updaterThread.setDaemon(true);
 		updaterThread.start();
+	}
+
+	/**
+	 * The identifier the service looks the model up by.
+	 *
+	 * The model built at startup deliberately has none, so that saving it still
+	 * asks for a name, which is what the persistence layer of the previous
+	 * exercise is there to show. The service can only find a model the
+	 * persistence server holds, so a model that was never saved is stored under
+	 * a default name the first time its simulation is started.
+	 *
+	 * @return the identifier, or null if the model could not be stored
+	 */
+	private String canvasIdForSimulation() {
+		final String canvasId = getFactoryModel().getId();
+
+		if (canvasId != null) {
+			return canvasId;
+		}
+
+		getFactoryModel().setId(DEFAULT_CANVAS_ID);
+
+		try {
+			getPersistenceManager().persist(getFactoryModel());
+
+			LOGGER.info("The factory model had no name, so it was stored as '"
+						+ DEFAULT_CANVAS_ID + "' for the simulation service to read.");
+
+			return DEFAULT_CANVAS_ID;
+		}
+		catch (final IOException ex) {
+			LOGGER.log(Level.WARNING, "Could not store the factory model for the simulation service.", ex);
+
+			// Leave it without a name, so that saving still asks for one
+			getFactoryModel().setId(null);
+
+			return null;
+		}
 	}
 
 	/**
