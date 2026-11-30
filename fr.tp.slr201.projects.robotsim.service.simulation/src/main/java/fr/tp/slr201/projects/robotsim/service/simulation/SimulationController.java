@@ -6,10 +6,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -37,6 +42,22 @@ public class SimulationController {
 
 	private final RemoteFactoryPersistenceManager persistenceManager;
 
+	/** Publishes the simulation events, see SimulationServiceConfig. */
+	@Autowired
+	private KafkaTemplate<String, Factory> simulationEventTemplate;
+
+	/** Creates the topics, set up by Spring Boot for the local broker. */
+	@Autowired
+	private KafkaAdmin kafkaAdmin;
+
+	/**
+	 * Whether the changes of the simulated models are published to Kafka. Set
+	 * robotsim.kafka.enabled to false in application.properties to run the
+	 * service without Zookeeper and the Kafka broker.
+	 */
+	@Value("${robotsim.kafka.enabled:true}")
+	private boolean kafkaEnabled;
+
 	public SimulationController(final RemoteFactoryPersistenceManager persistenceManager) {
 		this.persistenceManager = persistenceManager;
 	}
@@ -45,13 +66,18 @@ public class SimulationController {
 	 * Reads the model from the persistence server, keeps it among the simulated
 	 * ones and starts simulating it.
 	 *
+	 * @param resume whether to carry on simulating the copy that was stopped
+	 * 				 earlier, which the viewer asks for when it still shows that
+	 * 				 copy, rather than reading the model afresh, which is what it
+	 * 				 needs after opening a model
 	 * @return whether the simulation is now running
 	 */
 	@GetMapping("/start/{canvasId}")
-	public boolean startSimulation(@PathVariable("canvasId") final String canvasId) {
-		LOGGER.info("Starting the simulation of the factory model '{}'.", canvasId);
+	public boolean startSimulation(@PathVariable("canvasId") final String canvasId,
+								   @RequestParam(name = "resume", defaultValue = "false") final boolean resume) {
+		LOGGER.info("Starting the simulation of the factory model '{}'{}.", canvasId, resume ? ", resuming it" : "");
 
-		Factory factoryModel = simulatedFactoryModels.get(canvasId);
+		Factory factoryModel = resume ? simulatedFactoryModels.get(canvasId) : null;
 
 		if (factoryModel == null) {
 			try {
@@ -64,7 +90,24 @@ public class SimulationController {
 			}
 
 			factoryModel.setId(canvasId);
-			simulatedFactoryModels.put(canvasId, factoryModel);
+
+			if (kafkaEnabled) {
+				final KafkaFactoryModelChangeNotifier notifier =
+						new KafkaFactoryModelChangeNotifier(factoryModel, simulationEventTemplate);
+
+				// Before the first event, so that the viewer can subscribe to it
+				// and the broker does not have to create it on the fly
+				kafkaAdmin.createOrModifyTopics(notifier.getTopic());
+
+				factoryModel.setNotifier(notifier);
+			}
+
+			final Factory previousModel = simulatedFactoryModels.put(canvasId, factoryModel);
+
+			// A copy replaced while still running would keep its threads alive
+			if (previousModel != null) {
+				previousModel.stopSimulation();
+			}
 
 			LOGGER.info("Read the factory model '{}' with {} components.",
 						canvasId, factoryModel.getComponents().size());
