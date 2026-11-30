@@ -6,10 +6,12 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.apache.kafka.common.KafkaException;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import fr.tp.inf112.projects.canvas.controller.Observer;
@@ -17,15 +19,17 @@ import fr.tp.inf112.projects.canvas.model.Canvas;
 import fr.tp.inf112.projects.canvas.model.CanvasPersistenceManager;
 import fr.tp.inf112.projects.robotsim.json.FactoryModelObjectMapper;
 import fr.tp.inf112.projects.robotsim.model.Factory;
+import fr.tp.inf112.projects.robotsim.model.LocalFactoryModelChangedNotifier;
 
 /**
  * Controller that leaves the simulation to the remote simulation microservice
  * instead of running it in this process.
  *
  * The observer mechanism cannot reach across machines, so once the simulation
- * is started this controller polls the service for a fresh model and hands it
- * to the viewer, which is then the only thing this program still does with the
- * factory.
+ * is started this controller hands the viewer every fresh model it gets, which
+ * is then the only thing this program still does with the factory. It gets
+ * them either by polling the service, or from the events the service publishes
+ * to Kafka whenever the model changes.
  */
 public class RemoteSimulatorController extends SimulatorController {
 
@@ -52,19 +56,58 @@ public class RemoteSimulatorController extends SimulatorController {
 
 	private final ObjectMapper objectMapper;
 
+	/** Whether the fresh models come from Kafka events rather than polling. */
+	private final boolean useKafkaEvents;
+
+	/** The consumer of the events, while the simulation is followed that way. */
+	private volatile FactorySimulationEventConsumer eventConsumer;
+
+	/** Whether the simulation was asked to stop since it was last started. */
+	private volatile boolean stopRequested;
+
+	/**
+	 * The viewers observing the displayed model. Every model received from the
+	 * service is a new object, so the observers are kept here rather than on
+	 * the model, which spares moving them from one model to the next.
+	 */
+	private final LocalFactoryModelChangedNotifier localNotifier = new LocalFactoryModelChangedNotifier();
+
+	/**
+	 * Whether the viewer shows the model as the service stopped simulating it,
+	 * in which case starting again resumes the simulation where it stopped.
+	 * Once the viewer is given any other model, such as one just opened, the
+	 * service reads the model afresh from the persistence server instead.
+	 */
+	private volatile boolean showsStoppedRemoteModel;
+
 	public RemoteSimulatorController(final Factory factoryModel,
 									 final CanvasPersistenceManager persistenceManager) {
-		this(factoryModel, persistenceManager, DEFAULT_HOST, DEFAULT_PORT);
+		this(factoryModel, persistenceManager, false);
+	}
+
+	public RemoteSimulatorController(final Factory factoryModel,
+									 final CanvasPersistenceManager persistenceManager,
+									 final boolean useKafkaEvents) {
+		this(factoryModel, persistenceManager, DEFAULT_HOST, DEFAULT_PORT, useKafkaEvents);
 	}
 
 	public RemoteSimulatorController(final Factory factoryModel,
 									 final CanvasPersistenceManager persistenceManager,
 									 final String host,
 									 final int port) {
+		this(factoryModel, persistenceManager, host, port, false);
+	}
+
+	public RemoteSimulatorController(final Factory factoryModel,
+									 final CanvasPersistenceManager persistenceManager,
+									 final String host,
+									 final int port,
+									 final boolean useKafkaEvents) {
 		super(factoryModel, persistenceManager);
 
 		this.host = host;
 		this.port = port;
+		this.useKafkaEvents = useKafkaEvents;
 		httpClient = HttpClient.newHttpClient();
 		objectMapper = FactoryModelObjectMapper.newObjectMapper();
 	}
@@ -94,8 +137,13 @@ public class RemoteSimulatorController extends SimulatorController {
 			return;
 		}
 
+		stopRequested = false;
+
+		// Resume the copy the service stopped only if that is what is displayed
+		final String query = showsStoppedRemoteModel ? "resume=true" : null;
+
 		try {
-			if (!Boolean.parseBoolean(get("/simulation/start/" + canvasId))) {
+			if (!Boolean.parseBoolean(get("/simulation/start/" + canvasId, query))) {
 				LOGGER.warning("The simulation service refused to simulate '" + canvasId + "'.");
 
 				return;
@@ -169,8 +217,16 @@ public class RemoteSimulatorController extends SimulatorController {
 			LOGGER.log(Level.WARNING, "Could not stop the remote simulation of '" + canvasId + "'.", ex);
 		}
 
-		// The updating loop ends on its own, as the next model read from the
-		// service carries a simulation that is no longer started
+		// The updating loop ends on its own, as the next model received from
+		// the service carries a simulation that is no longer started. The event
+		// consumer is woken up all the same, in case that event never comes.
+		stopRequested = true;
+
+		final FactorySimulationEventConsumer consumer = eventConsumer;
+
+		if (consumer != null) {
+			consumer.stop();
+		}
 	}
 
 	/**
@@ -181,13 +237,17 @@ public class RemoteSimulatorController extends SimulatorController {
 		try {
 			// Read once before testing the flag: the model currently displayed is
 			// the local one, which knows nothing about the remote simulation
-			setCanvas(readRemoteFactoryModel());
+			showRemoteFactoryModel(readRemoteFactoryModel());
 
-			while (getFactoryModel().isSimulationStarted()) {
-				setCanvas(readRemoteFactoryModel());
+			if (!useKafkaEvents || !followSimulationEvents()) {
+				while (getFactoryModel().isSimulationStarted()) {
+					showRemoteFactoryModel(readRemoteFactoryModel());
 
-				Thread.sleep(REFRESH_PERIOD);
+					Thread.sleep(REFRESH_PERIOD);
+				}
 			}
+
+			showsStoppedRemoteModel = true;
 
 			LOGGER.info("The remote simulation has stopped.");
 		}
@@ -199,6 +259,53 @@ public class RemoteSimulatorController extends SimulatorController {
 		}
 	}
 
+	/**
+	 * Follows the simulation through the events the service publishes to Kafka,
+	 * until it stops.
+	 *
+	 * @return false if Kafka could not be used, in which case the caller polls
+	 * 		   the service instead
+	 */
+	private boolean followSimulationEvents() throws IOException, InterruptedException, URISyntaxException {
+		try {
+			eventConsumer = new FactorySimulationEventConsumer(this);
+
+			// The simulation may have been stopped while the consumer was created
+			if (stopRequested) {
+				eventConsumer.stop();
+			}
+
+			eventConsumer.consumeMessages();
+		}
+		catch (final KafkaException ex) {
+			LOGGER.log(Level.WARNING, "Could not follow the simulation events, polling the service instead.", ex);
+
+			return false;
+		}
+		finally {
+			eventConsumer = null;
+		}
+
+		// The last event may not have been received if the consumer was woken
+		// up first, so show the model as the service stopped it
+		showRemoteFactoryModel(readRemoteFactoryModel());
+
+		return true;
+	}
+
+	/**
+	 * Parses the JSON text of a model received in a simulation event and shows
+	 * that model, as the canvas viewer does not know about JSON.
+	 */
+	public void setCanvas(final String factoryModelJson) {
+		try {
+			showRemoteFactoryModel(objectMapper.readValue(factoryModelJson, Factory.class));
+		}
+		catch (final JsonProcessingException ex) {
+			LOGGER.log(Level.WARNING, "Could not parse the factory model of a simulation event.", ex);
+		}
+	}
+
 	private Factory readRemoteFactoryModel() throws IOException, InterruptedException, URISyntaxException {
 		return objectMapper.readValue(get("/simulation/" + getFactoryModel().getId()), Factory.class);
 	}
@@ -206,31 +313,61 @@ public class RemoteSimulatorController extends SimulatorController {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * The model that arrives from the service is a brand new object, which no
-	 * viewer observes yet. The observers of the model being replaced are moved
-	 * onto it and told to refresh, which is what makes the display follow the
-	 * remote simulation.
+	 * The viewer registers with the controller, which keeps it in its own
+	 * notifier rather than on the model.
+	 */
+	@Override
+	public boolean addObserver(final Observer observer) {
+		return localNotifier.addObserver(observer);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	@Override
+	public boolean removeObserver(final Observer observer) {
+		return localNotifier.removeObserver(observer);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Called by the viewer, for instance with a model just opened, which the
+	 * next start must then simulate rather than the one stopped earlier.
 	 */
 	@Override
 	public void setCanvas(final Canvas canvasModel) {
-		final List<Observer> observers = getFactoryModel().getObservers();
+		showsStoppedRemoteModel = false;
 
+		showRemoteFactoryModel(canvasModel);
+	}
+
+	/**
+	 * Replaces the displayed model and tells the viewers to refresh, which is
+	 * what makes the display follow the remote simulation.
+	 */
+	private void showRemoteFactoryModel(final Canvas canvasModel) {
 		super.setCanvas(canvasModel);
 
-		for (final Observer observer : observers) {
-			getFactoryModel().addObserver(observer);
-		}
-
-		getFactoryModel().notifyObservers();
+		localNotifier.notifyObservers();
 	}
 
 	/**
 	 * Sends a GET request to the simulation service and returns its answer.
 	 */
 	private String get(final String path) throws IOException, InterruptedException, URISyntaxException {
+		return get(path, null);
+	}
+
+	/**
+	 * Sends a GET request with the given query, which may be null, to the
+	 * simulation service and returns its answer.
+	 */
+	private String get(final String path, final String query)
+	throws IOException, InterruptedException, URISyntaxException {
 		// Building the URI this way encodes the characters that are not allowed
 		// in a URL, such as those a model name may contain
-		final URI uri = new URI("http", null, getHost(), getPort(), path, null, null);
+		final URI uri = new URI("http", null, getHost(), getPort(), path, query, null);
 
 		final HttpRequest request = HttpRequest.newBuilder().uri(uri).GET().build();
 		final HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());

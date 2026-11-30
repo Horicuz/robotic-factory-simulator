@@ -53,6 +53,14 @@ public class SimulatorApplication {
 	private static final boolean USE_REMOTE_SIMULATION = true;
 
 	/**
+	 * Whether the remotely simulated model is followed through the events the
+	 * simulation service publishes to Kafka, or by polling the service. Set it
+	 * to false to run the simulator the way it was before Kafka, which needs
+	 * neither Zookeeper nor the Kafka broker to be running.
+	 */
+	private static final boolean USE_KAFKA_EVENTS = true;
+
+	/**
 	 * Whether the simulator starts with the factory model built below, or with
 	 * that same model after a conversion to JSON text and back. Set it to true
 	 * to check that a model which went through the JSON layer behaves like the
@@ -91,9 +99,10 @@ public class SimulatorApplication {
 	private static SimulatorController newController(final Factory factory,
 													 final CanvasPersistenceManager persistenceManager) {
 		if (USE_REMOTE_SIMULATION) {
-			LOGGER.config("Running the simulation on the simulation service.");
+			LOGGER.config("Running the simulation on the simulation service, following it "
+						  + (USE_KAFKA_EVENTS ? "through Kafka events." : "by polling the service."));
 
-			return new RemoteSimulatorController(factory, persistenceManager);
+			return new RemoteSimulatorController(factory, persistenceManager, USE_KAFKA_EVENTS);
 		}
 
 		LOGGER.config("Running the simulation in this process.");

@@ -13,6 +13,9 @@
 	<classpathentry exported="true" kind="lib" path="libs/jackson/jackson-databind-2.19.2.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/jackson/jackson-core-2.19.2.jar"/>
 	<classpathentry exported="true" kind="lib" path="libs/jackson/jackson-annotations-2.19.2.jar"/>
+	<classpathentry kind="lib" path="libs/kafka/kafka-clients-3.9.1.jar"/>
+	<classpathentry kind="lib" path="libs/kafka/slf4j-api-2.0.17.jar"/>
+	<classpathentry kind="lib" path="libs/kafka/slf4j-jdk14-2.0.17.jar"/>
 	<classpathentry kind="con" path="org.eclipse.jdt.junit.JUNIT_CONTAINER/5"/>
 	<classpathentry kind="output" path="bin"/>
 </classpath>

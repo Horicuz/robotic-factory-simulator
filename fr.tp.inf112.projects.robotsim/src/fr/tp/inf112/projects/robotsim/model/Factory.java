@@ -30,9 +30,11 @@ public class Factory extends Component implements Canvas, Observable {
 	@JsonManagedReference
     private final List<Component> components;
 
-	// Specific to the viewer that displays the model, never to be transferred
+	// Tells the observers that the model changed. Which one is used depends on
+	// where the observers are, so it belongs to the running program and is
+	// never transferred with the model.
 	@JsonIgnore
-	private transient List<Observer> observers;
+	private transient FactoryModelChangedNotifier notifier;
 
 	// Written by the GUI thread, read by every component thread
 	private transient volatile boolean simulationStarted;
@@ -54,32 +56,41 @@ public class Factory extends Component implements Canvas, Observable {
 		
 		this.pathResolution = pathResolution;
 		components = new ArrayList<>();
-		observers = null;
+		notifier = new LocalFactoryModelChangedNotifier();
 		simulationStarted = false;
 	}
 	
+	/**
+	 * The notifier is transient, so a model read back from the persistence layer
+	 * comes without one. The local notifier is the one a model starts with.
+	 */
 	@JsonIgnore
-	public List<Observer> getObservers() {
-		if (observers == null) {
-			observers = new ArrayList<>();
+	public FactoryModelChangedNotifier getNotifier() {
+		if (notifier == null) {
+			notifier = new LocalFactoryModelChangedNotifier();
 		}
-		
-		return observers;
+
+		return notifier;
+	}
+
+	public void setNotifier(final FactoryModelChangedNotifier notifier) {
+		this.notifier = notifier;
 	}
 
 	@Override
 	public boolean addObserver(Observer observer) {
-		return getObservers().add(observer);
+		return getNotifier().addObserver(observer);
 	}
 
 	@Override
 	public boolean removeObserver(Observer observer) {
-		return getObservers().remove(observer);
+		return getNotifier().removeObserver(observer);
 	}
-	
+
 	public void notifyObservers() {
-		for (final Observer observer : getObservers()) {
-			observer.modelChanged();
+		// Nobody can be observing a model that has no notifier yet
+		if (notifier != null) {
+			notifier.notifyObservers();
 		}
 	}
 	
