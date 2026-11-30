@@ -62,7 +62,8 @@ public class HelloWorldServer {
 
 			LOGGER.info("Received the message '" + requestObject + "'.");
 
-			final String responseMessage = "I got your message '" + requestObject + "'.";
+			// The answer the exercise asks for
+			final String responseMessage = "I received " + requestObject + "!";
 
 			objectOutputStream.writeObject(responseMessage);
 			objectOutputStream.flush();
