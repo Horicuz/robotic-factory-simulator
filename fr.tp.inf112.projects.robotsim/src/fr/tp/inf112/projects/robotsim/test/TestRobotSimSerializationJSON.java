@@ -53,6 +53,20 @@ public class TestRobotSimSerializationJSON {
 		return objectMapper.readValue(factoryAsJsonString, Factory.class);
 	}
 
+	/**
+	 * The same round trip, run through the shared mapper rather than the one of
+	 * this test, which is how {@code SimulatorApplication} obtains the parsed
+	 * model it can be launched with.
+	 */
+	@Test
+	public void testTheSharedRoundTripGivesTheSameModel() throws JsonProcessingException {
+		final Factory original = SimulatorApplication.createFactoryModel();
+		final Factory roundTrip = FactoryModelObjectMapper.roundTrip(original);
+
+		assertEquals(original.getName(), roundTrip.getName());
+		assertEquals(original.getComponents().size(), roundTrip.getComponents().size());
+	}
+
 	@Test
 	public void testSerialization() throws JsonProcessingException {
 		final Factory original = SimulatorApplication.createFactoryModel();

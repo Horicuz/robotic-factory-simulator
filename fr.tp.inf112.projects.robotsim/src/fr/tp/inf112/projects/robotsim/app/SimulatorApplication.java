@@ -2,14 +2,18 @@ package fr.tp.inf112.projects.robotsim.app;
 
 import java.awt.Component;
 import java.util.Arrays;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
 
 import fr.tp.inf112.projects.canvas.model.CanvasPersistenceManager;
 import fr.tp.inf112.projects.canvas.model.impl.BasicPoint;
 import fr.tp.inf112.projects.canvas.view.CanvasViewer;
 import fr.tp.inf112.projects.canvas.view.FileCanvasChooser;
+import fr.tp.inf112.projects.robotsim.json.FactoryModelObjectMapper;
 import fr.tp.inf112.projects.robotsim.model.Area;
 import fr.tp.inf112.projects.robotsim.model.Battery;
 import fr.tp.inf112.projects.robotsim.model.ChargingStation;
@@ -48,13 +52,23 @@ public class SimulatorApplication {
 	 */
 	private static final boolean USE_REMOTE_SIMULATION = true;
 
+	/**
+	 * Whether the simulator starts with the factory model built below, or with
+	 * that same model after a conversion to JSON text and back. Set it to true
+	 * to check that a model which went through the JSON layer behaves like the
+	 * original one, since that is the state the viewer receives it in once the
+	 * simulation runs on the simulation service.
+	 */
+	private static final boolean USE_ROUND_TRIPPED_MODEL = false;
+
 
 	public static void main(String[] args) {
 		LOGGER.info("Starting the robot simulator...");
 
 		LOGGER.config("With parameters " + Arrays.toString(args) + ".");
 
-		final Factory factory = createFactoryModel();
+		final Factory factory = USE_ROUND_TRIPPED_MODEL ? createRoundTrippedFactoryModel()
+														: createFactoryModel();
 
 		SwingUtilities.invokeLater(new Runnable() {
 
@@ -85,6 +99,24 @@ public class SimulatorApplication {
 		LOGGER.config("Running the simulation in this process.");
 
 		return new SimulatorController(factory, persistenceManager);
+	}
+
+	/**
+	 * The factory model after a conversion to JSON text and back. Falls back on
+	 * the model itself if it could not be converted, so that the simulator
+	 * still starts and the trace says what went wrong.
+	 */
+	public static Factory createRoundTrippedFactoryModel() {
+		LOGGER.config("Using the factory model parsed back from JSON text.");
+
+		try {
+			return FactoryModelObjectMapper.roundTrip(createFactoryModel());
+		}
+		catch (final JsonProcessingException ex) {
+			LOGGER.log(Level.SEVERE, "Could not convert the factory model to JSON text and back.", ex);
+
+			return createFactoryModel();
+		}
 	}
 
 	/**

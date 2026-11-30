@@ -3,6 +3,7 @@ package fr.tp.inf112.projects.robotsim.json;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import com.fasterxml.jackson.databind.jsontype.PolymorphicTypeValidator;
@@ -10,6 +11,7 @@ import com.fasterxml.jackson.databind.jsontype.PolymorphicTypeValidator;
 import fr.tp.inf112.projects.canvas.model.impl.BasicPoint;
 import fr.tp.inf112.projects.graph.impl.BasicVertex;
 import fr.tp.inf112.projects.robotsim.model.Component;
+import fr.tp.inf112.projects.robotsim.model.Factory;
 import fr.tp.inf112.projects.robotsim.model.shapes.PositionedShape;
 
 /**
@@ -45,5 +47,15 @@ public final class FactoryModelObjectMapper {
 		objectMapper.activateDefaultTyping(typeValidator, ObjectMapper.DefaultTyping.NON_FINAL);
 
 		return objectMapper;
+	}
+
+	/**
+	 * The given model after a conversion to JSON text and back, which is the
+	 * state the viewer receives it in once the simulation is remote.
+	 */
+	public static Factory roundTrip(final Factory factoryModel) throws JsonProcessingException {
+		final ObjectMapper objectMapper = newObjectMapper();
+
+		return objectMapper.readValue(objectMapper.writeValueAsString(factoryModel), Factory.class);
 	}
 }
